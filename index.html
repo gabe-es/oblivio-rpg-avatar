@@ -566,5 +566,60 @@ $('#fichas').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;const
 load();
 lobby();
 </script>
+<style>#mesa{margin-top:16px}#mesa input,#mesa select{max-width:100%}body:not(.lobby) #mesa{display:none}body.ver #acoes>:not(#voltar){display:none}</style>
+<script>
+/* ===== CAMPANHA: cole aqui o firebaseConfig do seu projeto ===== */
+const FIREBASE={"apiKey": "AIzaSyBivR__j7Mb4IPW45ifkKdVMHDwGIuN94Y", "authDomain": "oblivioavatarrpg.firebaseapp.com", "projectId": "oblivioavatarrpg", "storageBucket": "oblivioavatarrpg.firebasestorage.app", "messagingSenderId": "275942318552", "appId": "1:275942318552:web:4d41c6cf741c0812d352ad"};
+(()=>{
+const q=new URLSearchParams(location.search).get('mesa');
+$('#lobby').insertAdjacentHTML('beforeend','<div id="mesa"><h2>Campanha</h2><div id="mc"></div><div class="st" id="mst" aria-live="polite"></div></div>');
+const C=$('#mc'),st=t=>{$('#mst').textContent=t};
+if(!FIREBASE){C.textContent='Campanha ainda não configurada (falta o firebaseConfig).';return}
+const V='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+let F,db,uid,ultimo='',lista=[];
+const link=id=>location.origin+location.pathname+'?mesa='+id;
+(async()=>{
+ const [A,U,S_]=await Promise.all(['app','auth','firestore'].map(n=>import(V+n+'.js')));F=S_;
+ const app=A.initializeApp(FIREBASE);db=F.getFirestore(app);
+ uid=(await U.signInAnonymously(U.getAuth(app))).user.uid;
+ if(!q){
+  C.innerHTML='<button type="button" class="on" id="mnova">Criar campanha (sou o mestre)</button><div id="mminhas"></div>';
+  let minhas=[];try{minhas=JSON.parse(localStorage.getItem('oblivio-mesas'))||[]}catch(e){}
+  $('#mminhas').innerHTML=minhas.map(id=>`<p><a href="${esc(link(id))}">Abrir campanha ${esc(id.slice(0,5))}</a></p>`).join('');
+  $('#mnova').onclick=async()=>{try{const r=F.doc(F.collection(db,'mesas'));await F.setDoc(r,{mestre:uid});localStorage.setItem('oblivio-mesas',JSON.stringify([...minhas,r.id]));location.href=link(r.id)}catch(e){st('Não foi possível criar: '+e.message)}};
+  return}
+ const m=await F.getDoc(F.doc(db,'mesas',q));
+ if(!m.exists()){C.textContent='Campanha não encontrada.';return}
+ m.data().mestre===uid?mestre():jogador();
+})().catch(e=>st('Erro na campanha: '+e.message));
+
+function mestre(){
+ C.innerHTML=`<p>Você é o mestre. Envie este link aos jogadores:</p><input readonly value="${esc(link(q))}" style="width:100%"><button type="button" id="mcop">Copiar link</button><div class="fichas" id="mfichas"></div>`;
+ $('#mcop').onclick=()=>navigator.clipboard.writeText(link(q)).then(()=>st('Link copiado.'));
+ F.onSnapshot(F.collection(db,'mesas',q,'fichas'),s=>{lista=s.docs.map(d=>{try{return JSON.parse(d.data().json)}catch(e){return{}}});
+  $('#mfichas').innerHTML=lista.length?lista.map((f,n)=>`<div class="ficha"><b>${esc(f.nome||'Persona sem nome')}</b><div class="sub">Nível ${esc(f.nivel||1)}</div><button type="button" class="on" data-ver="${n}">Ver ficha</button></div>`).join(''):'Nenhum jogador entrou ainda.'},e=>st('Erro: '+e.message));
+ C.addEventListener('click',e=>{const b=e.target.closest('[data-ver]');if(!b)return;
+  MEM[chave('ver')]=JSON.stringify(lista[+b.dataset.ver]);abrir('ver');
+  document.body.classList.add('ver');document.querySelectorAll('.pane,#hchips').forEach(p=>p.inert=true)});
+ document.addEventListener('click',e=>{if(!document.body.classList.contains('ver')||!e.target.closest('#voltar'))return;
+  e.stopImmediatePropagation();document.body.classList.remove('ver');document.querySelectorAll('.pane,#hchips').forEach(p=>p.inert=false);
+  delete MEM[chave('ver')];try{localStorage.removeItem(chave('ver'))}catch(x){}KEY=BASE;S=ler(KEY)||{};lobby()},true);
+}
+
+function jogador(){
+ const K='oblivio-mesa:'+q,ref=F.doc(db,'mesas',q,'fichas',uid);
+ let minha=null;try{minha=localStorage.getItem(K)}catch(e){}
+ C.innerHTML='<p>Você é jogador. Só você e o mestre veem a sua ficha.</p><select id="msel"></select> <button type="button" class="on" id="menv">Usar esta ficha</button>';
+ const opcoes=()=>{$('#msel').innerHTML=fichas.map(id=>`<option value="${esc(id)}"${id===minha?' selected':''}>${esc(ler(chave(id))?.nome||'Persona sem nome')}</option>`).join('')||'<option disabled>Crie uma ficha primeiro</option>'};
+ opcoes();$('#msel').onfocus=opcoes;
+ const enviar=async()=>{if(minha===null||!fichas.includes(minha))return;const f={...ler(chave(minha))};let j=JSON.stringify(f);
+  if(j.length>300000){delete f.foto;j=JSON.stringify(f)}
+  if(j===ultimo)return;
+  try{await F.setDoc(ref,{json:j});ultimo=j;st('Ficha enviada ao mestre.')}catch(e){st('Falha ao enviar: '+e.message)}};
+ $('#menv').onclick=()=>{if(!fichas.length)return st('Crie uma ficha primeiro.');minha=$('#msel').value;localStorage.setItem(K,minha);ultimo='';enviar()};
+ enviar();setInterval(enviar,4000);
+}
+})();
+</script>
 </body>
 </html>
